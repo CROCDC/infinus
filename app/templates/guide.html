@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block lang %}{{ guide.language }}{% endblock %}
+{% block title %}{{ guide.title }} — Infinus{% endblock %}
+{% block description %}{{ guide.summary or guide.title }}{% endblock %}
+{% block accent %}{{ guide.accent }}{% endblock %}
+{% block preview %}{% with picture = guide.cover %}{% include "_preview.html" %}{% endwith %}{% endblock %}
+{% block body %}
+<section class="intro">
+  {% if guide.place %}<p class="eyebrow">{{ guide.place }}</p>{% endif %}
+  <h1>{{ guide.title }}</h1>
+  {% if guide.subtitle %}<p class="subtitle">{{ guide.subtitle }}</p>{% endif %}
+  {% if guide.summary %}<p class="lede">{{ guide.summary }}</p>{% endif %}
+  <p class="meta">{{ guide.stops|length }} parada{{ 's' if guide.stops|length != 1 }} · {{ guide.routes|length }} recorrido{{ 's' if guide.routes|length != 1 }}</p>
+</section>
+{% include "_locator.html" %}
+<figure class="plan" aria-label="Plano de las paradas">
+  <svg viewBox="0 0 {{ plan.width|int }} {{ plan.height }}" data-projection="{{ plan.projection }}" role="img" aria-label="Plano de {{ guide.title }}">
+    {% for route in guide.routes %}
+    <polyline class="plan-line plan-line-{{ loop.index }}" points="{{ plan.lines[route.slug] }}"/>
+    {% endfor %}
+    {% for slug, point in plan.points.items() %}
+    <g class="plan-stop" data-stop="{{ slug }}" transform="translate({{ point[0] }} {{ point[1] }})">
+      <circle r="26"/>
+      <text dy="9">{{ numbers[slug] }}</text>
+    </g>
+    {% endfor %}
+    <g class="plan-you" data-you hidden><circle class="plan-you-halo" r="34"/><circle r="13"/></g>
+  </svg>
+</figure>
+{% for route in guide.routes %}
+{% set walked = legs(route) %}
+<section class="route" id="{{ route.slug }}">
+  <header class="route-head">
+    <h2><span class="swatch swatch-{{ loop.index }}"></span>{{ route.title }}</h2>
+    {% if route.summary %}<p>{{ route.summary }}</p>{% endif %}
+  </header>
+  <ol class="stops">
+    {% for stop in route.stops %}
+    <li>
+      <a class="stop-card" data-stop="{{ stop.slug }}" href="{{ url_for('stop', guide=guide.slug, route=route.slug, stop=stop.slug) }}">
+        <span class="number">{{ numbers[stop.slug] }}</span>
+        <span class="stop-card-text">
+          <strong>{{ stop.title }}</strong>
+          <span class="badges">
+            {% if stop.paragraphs %}<span class="badge">Texto</span>{% endif %}
+            {% if stop.audio %}<span class="badge">Audio</span>{% endif %}
+            {% if stop.pictures %}<span class="badge">{{ stop.pictures|length }} foto{{ 's' if stop.pictures|length != 1 }}</span>{% endif %}
+            <span class="badge badge-here">Estás acá</span>
+          </span>
+        </span>
+        {% if stop.cover %}<img class="thumb" src="{{ media_url(guide, stop.cover.media) }}" alt="" width="{{ stop.cover.width }}" height="{{ stop.cover.height }}" loading="lazy">{% endif %}
+      </a>
+      {% if walked[loop.index0] is not none %}<p class="leg">{{ walked[loop.index0]|metres }} hasta la próxima</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,5 @@
+{% if picture %}
+<meta property="og:image" content="{{ site_url }}{{ media_url(guide, picture.media) }}">
+<meta property="og:image:alt" content="{{ picture.alt }}">
+<meta name="twitter:card" content="summary_large_image">
+{% endif %}

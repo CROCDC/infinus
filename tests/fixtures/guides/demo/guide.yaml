@@ -1,0 +1,18 @@
+# Dummy guide for the tests: placeholder text, generated pictures and tones.
+# The coordinates are near Mutianyu so the map has a realistic shape.
+title: Guía de prueba
+subtitle: Muralla de mentira
+place: Mutianyu, China
+language: es
+accent: "#9c3b22"
+summary: >
+  Una guía inventada para probar la aplicación: cuatro paradas, dos recorridos
+  y todas las combinaciones de texto, audio e imágenes.
+routes:
+  - slug: largo
+    title: Recorrido largo
+    summary: De la entrada a la torre 14 por el lomo de la muralla.
+    stops: [entrada, torre-6, torre-14]
+  - slug: corto
+    title: Recorrido corto
+    stops: [entrada, mirador]

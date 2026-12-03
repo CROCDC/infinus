@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block lang %}{{ guide.language }}{% endblock %}
+{% block title %}{{ stop.title }} · {{ guide.title }} — Infinus{% endblock %}
+{% block description %}{{ stop.paragraphs[0] if stop.paragraphs else route.title }}{% endblock %}
+{% block accent %}{{ guide.accent }}{% endblock %}
+{% block preview %}{% with picture = stop.cover or guide.cover %}{% include "_preview.html" %}{% endwith %}{% endblock %}
+{% block body_attrs %} data-page-stop="{{ stop.slug }}"{% endblock %}
+{% block crumbs %}<nav class="crumbs" aria-label="Estás en"><a href="{{ url_for('guide', guide=guide.slug) }}">{{ guide.title }}</a><a href="{{ url_for('guide', guide=guide.slug) }}#{{ route.slug }}">{{ route.title }}</a></nav>{% endblock %}
+{% block body %}
+<article class="stop">
+  <header class="stop-head">
+    <p class="eyebrow">Parada {{ route.position(stop) }} de {{ route.stops|length }} · {{ route.title }}</p>
+    <h1><span class="number">{{ numbers[stop.slug] }}</span>{{ stop.title }}</h1>
+    <p class="here" data-here hidden></p>
+  </header>
+
+  {% if stop.pictures %}
+  <section class="gallery" aria-label="Imágenes">
+    <div class="gallery-track" data-gallery tabindex="0">
+      {% for picture in stop.pictures %}
+      <figure class="slide">
+        <img src="{{ media_url(guide, picture.media) }}" alt="{{ picture.alt }}" width="{{ picture.width }}" height="{{ picture.height }}"{% if not loop.first %} loading="lazy"{% endif %}>
+        {% if picture.caption or picture.credit %}
+        <figcaption>{{ picture.caption }}{% if picture.credit %} <small>{{ picture.credit }}</small>{% endif %}</figcaption>
+        {% endif %}
+      </figure>
+      {% endfor %}
+    </div>
+    {% if stop.pictures|length > 1 %}
+    <div class="gallery-nav">
+      <button type="button" class="gallery-step" data-step="-1" aria-label="Imagen anterior">‹</button>
+      <p class="gallery-count"><span data-count>1</span> / {{ stop.pictures|length }}</p>
+      <button type="button" class="gallery-step" data-step="1" aria-label="Imagen siguiente">›</button>
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if stop.audio %}
+  <section class="listen" aria-label="Audio">
+    <p class="listen-label">Escuchá esta parada</p>
+    <audio controls preload="none" src="{{ media_url(guide, stop.audio) }}"></audio>
+  </section>
+  {% endif %}
+
+  {% if stop.paragraphs %}
+  <section class="read">
+    {% for paragraph in stop.paragraphs %}<p>{{ paragraph }}</p>{% endfor %}
+  </section>
+  {% else %}
+  <p class="only-audio">Esta parada se escucha: no tiene texto.</p>
+  {% endif %}
+
+  {% if others %}
+  <p class="also">También está en {% for other in others %}<a href="{{ url_for('stop', guide=guide.slug, route=other.slug, stop=stop.slug) }}">{{ other.title }}</a>{{ ", " if not loop.last }}{% endfor %}.</p>
+  {% endif %}
+
+  <nav class="steps" aria-label="Paradas">
+    {% if before %}<a class="step step-back" href="{{ url_for('stop', guide=guide.slug, route=route.slug, stop=before.slug) }}"><small>Anterior</small>{{ before.title }}</a>{% else %}<span class="step step-none"></span>{% endif %}
+    {% if after %}<a class="step step-next" href="{{ url_for('stop', guide=guide.slug, route=route.slug, stop=after.slug) }}"><small>Siguiente</small>{{ after.title }}</a>{% else %}<a class="step step-next" href="{{ url_for('guide', guide=guide.slug) }}"><small>Fin del recorrido</small>Volver a la guía</a>{% endif %}
+  </nav>
+</article>
+{% include "_locator.html" %}
+{% endblock %}

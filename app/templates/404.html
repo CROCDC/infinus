@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Fuera del mapa — Infinus{% endblock %}
+{% block body %}
+<section class="intro lost">
+  <p class="eyebrow">Error 404</p>
+  <h1>Fuera del mapa.</h1>
+  <p class="lede">Esta página no está en ninguna guía.</p>
+  <p><a class="button" href="{{ url_for('index') }}">Volver a las guías</a></p>
+</section>
+{% endblock %}

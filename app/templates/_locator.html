@@ -1,0 +1,8 @@
+<section class="locator" data-locator aria-label="Tu ubicación">
+  <button class="locate" type="button" data-locate aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    <span data-locate-label>Usar mi ubicación</span>
+  </button>
+  <p class="locator-status" data-status aria-live="polite">Activá la ubicación y la guía te muestra en qué parada estás.</p>
+  <script type="application/json" id="stops">{{ points|tojson }}</script>
+</section>

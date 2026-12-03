@@ -1,0 +1,25 @@
+services:
+  app:
+    container_name: infinus-app
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      - VIRTUAL_HOST=infinus.nexttech.com.ar
+      - VIRTUAL_PORT=7004
+      - LETSENCRYPT_HOST=infinus.nexttech.com.ar
+      - LETSENCRYPT_EMAIL=${LETSENCRYPT_EMAIL:-admin@pantech.solutions}
+      - SECRET_KEY=${SECRET_KEY}
+      - SITE_URL=${SITE_URL:-https://infinus.nexttech.com.ar}
+      - FLASK_ENV=production
+    expose:
+      - "7004"
+    restart: unless-stopped
+    networks:
+      - proxy
+    labels:
+      - com.github.nginxproxy.nginx-proxy.startup_wait=30
+
+networks:
+  proxy:
+    external: true

@@ -1,0 +1,120 @@
+name: Gate
+
+# The deploy gate, run on every pull request before it is merged rather than on
+# the Pi after: the same scripts/gate.sh, in the same image, built from the same
+# Dockerfile. GitHub's runners are amd64 and the Pi is ARM64; that moves pixels
+# by at most two levels of 255, under the tolerance in tests/visual.py.
+#
+# It is also how a machine without docker gets the linux baseline rendered. A
+# head commit whose message carries UPDATE_SCREENSHOTS makes this run rewrite
+# the shots that moved and commit them back to the branch. It is opt-in on
+# purpose: rewriting on every red run would make the visual gate a recorder of
+# whatever the page happened to look like.
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  statuses: write
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      IMAGE: infinus-gate:pr
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - id: mode
+        run: |
+          if git log -1 --format=%B | grep -q UPDATE_SCREENSHOTS; then
+            echo mode=baseline >> "$GITHUB_OUTPUT"
+          else
+            echo mode=check >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: ${{ env.IMAGE }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Gate
+        if: steps.mode.outputs.mode == 'check'
+        run: |
+          status=0
+          docker run --name gate "$IMAGE" sh scripts/gate.sh || status=$?
+          docker cp gate:/app/tests/screenshots/. tests/screenshots/ || true
+          exit $status
+
+      # The whole gate, not only the screenshots: a baseline must not be
+      # committed off a page that failed for some other reason.
+      - name: Rerender the shots that moved
+        if: steps.mode.outputs.mode == 'baseline'
+        run: |
+          docker run --name gate -e UPDATE_SCREENSHOTS=changed "$IMAGE" sh scripts/gate.sh
+          docker cp gate:/app/tests/screenshots/linux/. tests/screenshots/linux/
+
+      # The commit below is pushed with GITHUB_TOKEN, and a push made with it
+      # starts no workflow, so nothing would ever check the branch's new head.
+      # This is that check: the new baseline, compared plainly, before it is
+      # committed.
+      - name: Compare against the new baseline
+        if: steps.mode.outputs.mode == 'baseline'
+        run: |
+          docker run --rm -v "$PWD/tests/screenshots:/app/tests/screenshots" "$IMAGE" \
+            python3 -m pytest -q --tb=short \
+              tests/test_responsive.py
+
+      # A rerender that fails its own check is a page that renders two ways,
+      # and telling which needs both: what was written and what came next.
+      - name: Renders that differ from the baseline
+        if: failure()
+        run: |
+          mkdir -p renders/rewritten
+          cp tests/screenshots/linux/*.actual.png renders/ 2>/dev/null || true
+          git diff --name-only -- tests/screenshots/linux | xargs -r cp -t renders/rewritten
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: renders-that-differ
+          path: renders/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Commit the shots that moved
+        if: steps.mode.outputs.mode == 'baseline'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          git add tests/screenshots/linux
+          moved=$(git diff --cached --name-only | sed 's|tests/screenshots/linux/||')
+          if [ -z "$moved" ]; then
+            echo "No shot moved; nothing to commit." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          count=$(printf '%s\n' "$moved" | wc -l | tr -d ' ')
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "Rerender the linux baseline: $count shots moved" -m "$moved"
+          git push origin HEAD:refs/heads/${{ github.head_ref }}
+          gh api --silent "repos/${{ github.repository }}/statuses/$(git rev-parse HEAD)" \
+            -f state=success -f context=Gate -f target_url="$RUN_URL" \
+            -f description="Gate and the new baseline passed in the run that wrote it"
+          {
+            echo "Committed $count shots to tests/screenshots/linux/:"
+            printf '%s\n' "$moved" | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"

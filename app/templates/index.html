@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="intro">
+  <p class="eyebrow">Guías de lugares</p>
+  <h1>Recorrelo a tu ritmo.</h1>
+  <p class="lede">Cada guía es un recorrido con paradas. Leé o escuchá cada una, bajate y subite cuando quieras: el GPS te dice dónde estás.</p>
+</section>
+<section class="shelf" aria-label="Guías">
+  {% for guide in guides %}
+  {% set cover = guide.cover %}
+  <a class="card" href="{{ url_for('guide', guide=guide.slug) }}" style="--accent:{{ guide.accent }}">
+    <div class="card-image">
+      {% if cover %}<img src="{{ media_url(guide, cover.media) }}" alt="{{ cover.alt }}" width="{{ cover.width }}" height="{{ cover.height }}" loading="lazy">{% endif %}
+    </div>
+    <div class="card-body">
+      {% if guide.place %}<p class="eyebrow">{{ guide.place }}</p>{% endif %}
+      <h2>{{ guide.title }}</h2>
+      {% if guide.subtitle %}<p class="card-sub">{{ guide.subtitle }}</p>{% endif %}
+      <p class="meta">{{ guide.stops|length }} parada{{ 's' if guide.stops|length != 1 }} · {{ guide.routes|length }} recorrido{{ 's' if guide.routes|length != 1 }}</p>
+    </div>
+  </a>
+  {% else %}
+  <p class="empty">Todavía no hay guías publicadas.</p>
+  {% endfor %}
+</section>
+{% endblock %}

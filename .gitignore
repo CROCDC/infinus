@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+.env
+.env.*
+!.env.example
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.pytest_cache/
+tests/screenshots/**/*.actual.png
+**/.DS_Store
+.vscode/
+.idea/
+/plans/
