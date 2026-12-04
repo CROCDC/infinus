@@ -21,6 +21,7 @@ help:
 	@echo "  make screenshots     Rewrite the local visual baseline"
 	@echo "  make screenshots-ci  Rewrite the baseline the pipeline uses"
 	@echo "  make lint            Check code style (pycodestyle)"
+	@echo "  make api-key         New publishing key and the hash to deploy"
 	@echo "  make clean           Remove venv and compiled files"
 	@echo ""
 
@@ -70,7 +71,13 @@ screenshots-ci:
 
 .PHONY: lint
 lint: $(VENV)/bin/activate
-	$(VENV)/bin/pycodestyle app run.py tests --max-line-length=100
+	$(VENV)/bin/pycodestyle app run.py tests scripts --max-line-length=100
+
+.PHONY: api-key
+api-key:
+	@python3 -c "import hashlib, secrets; k = 'inf_' + secrets.token_urlsafe(32); \
+	print('key  (give it to the agent, keep it secret):', k); \
+	print('hash (add it to API_KEY_HASHES):           ', hashlib.sha256(k.encode()).hexdigest())"
 
 .PHONY: clean
 clean:

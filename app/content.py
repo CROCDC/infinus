@@ -13,6 +13,7 @@ instead of the visit.
 from __future__ import annotations
 
 import hashlib
+import logging
 import math
 import re
 from dataclasses import dataclass, field
@@ -35,6 +36,12 @@ RESERVED_SLUGS = {"media"}
 
 AUDIO_TYPES = {".mp3", ".m4a", ".ogg", ".opus", ".wav"}
 IMAGE_TYPES = {".webp", ".jpg", ".jpeg", ".png"}
+
+#: EXIF orientations that turn a picture a quarter: a phone photo shot upright
+#: is stored on its side with one of these, and browsers draw it turned.
+_QUARTER_TURNS = {5, 6, 7, 8}
+
+log = logging.getLogger(__name__)
 
 _FRONT_MATTER = re.compile(r"\A---\n(.*?)\n---\n?(.*)\Z", re.S)
 
@@ -142,20 +149,46 @@ def distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2 * 6371000 * math.asin(math.sqrt(a))
 
 
+#: Rewritten by every publish. Each gunicorn worker holds its own library, so
+#: this file is how a publish answered by one worker reaches the other.
+STAMP = ".published"
+
+
+def stamp(root: Path) -> str:
+    """The guides directory's last publish, or "" before the first."""
+    try:
+        return (root / STAMP).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+
+
 class GuideLibrary:
     """Every guide under a directory, loaded and checked once.
 
     The pages only ask it for guides by slug, so a database or an editor can
-    take its place later without a template noticing.
+    take its place later without a template noticing. Directories whose name
+    starts with a dot are the publishing API's workspace, never guides.
+
+    A guide that does not load is left out and logged rather than raised: the
+    API never swaps in a broken guide, so one on disk means something outside
+    it went wrong, and the other guides should stay up while it is looked at.
+    The gate loads content/ with load_guide itself, which does raise.
     """
 
     def __init__(self, root: Path) -> None:
         self.root = root
+        self.stamp = stamp(root)
+        self.broken: dict[str, str] = {}
         self._guides: dict[str, Guide] = {}
         if root.is_dir():
             for path in sorted(root.iterdir()):
-                if path.is_dir():
-                    guide = load_guide(path)
+                if path.is_dir() and not path.name.startswith("."):
+                    try:
+                        guide = load_guide(path)
+                    except ContentError as error:
+                        log.error("guide %s left out: %s", path.name, error)
+                        self.broken[path.name] = str(error)
+                        continue
                     self._guides[guide.slug] = guide
 
     def __iter__(self) -> Any:
@@ -255,13 +288,14 @@ def _load_stop(root: Path, guide: str, path: Path) -> Stop:
     if not paragraphs and audio is None:
         raise ContentError(f"{where}: has neither text nor audio")
 
-    raw_images = meta.get("images", [])
+    raw_images = meta.get("images") or []
     if not isinstance(raw_images, list):
         raise ContentError(f"{where}: images must be a list")
     pictures = tuple(_picture(root, guide, raw, f"{where} image {number}")
                      for number, raw in enumerate(raw_images, 1))
 
-    radius = _number(meta.get("radius", DEFAULT_RADIUS), f"{where} radius")
+    radius = meta.get("radius")
+    radius = _number(DEFAULT_RADIUS if radius is None else radius, f"{where} radius")
     if radius <= 0:
         raise ContentError(f"{where}: radius must be above zero")
     lat = _number(meta.get("lat"), f"{where} lat")
@@ -289,6 +323,8 @@ def _picture(root: Path, guide: str, raw: Any, where: str) -> Picture:
     try:
         with Image.open(root / "media" / media.path) as image:
             width, height = image.size
+            if image.getexif().get(0x0112) in _QUARTER_TURNS:
+                width, height = height, width
     except UnidentifiedImageError as error:
         raise ContentError(f"{where}: media/{media.path} is not an image") from error
     return Picture(

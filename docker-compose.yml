@@ -11,7 +11,15 @@ services:
       - LETSENCRYPT_EMAIL=${LETSENCRYPT_EMAIL:-admin@pantech.solutions}
       - SECRET_KEY=${SECRET_KEY}
       - SITE_URL=${SITE_URL:-https://infinus.nexttech.com.ar}
+      # Guides published through the API live on the volume, so a deploy
+      # replaces the code and leaves them where they are.
+      - GUIDES_DIR=/data/guides
+      # SHA-256 of the publishing keys, not the keys: safe in a public repo.
+      # One per line of `make api-key`, comma separated.
+      - API_KEY_HASHES=${API_KEY_HASHES:-136fea33229d618b0de25ad2d5cec9a9b31d8fa157601a27f3b59eaf4c10f46f}
       - FLASK_ENV=production
+    volumes:
+      - guides:/data/guides
     expose:
       - "7004"
     restart: unless-stopped
@@ -19,6 +27,10 @@ services:
       - proxy
     labels:
       - com.github.nginxproxy.nginx-proxy.startup_wait=30
+
+volumes:
+  guides:
+    name: infinus-guides
 
 networks:
   proxy:

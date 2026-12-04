@@ -229,3 +229,32 @@ def test_windows_line_endings_are_read(demo: pathlib.Path) -> None:
     path = demo / "stops" / "mirador.md"
     path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
     assert load_guide(demo).stops["mirador"].title == "El mirador"
+
+
+def test_a_broken_guide_is_left_out_not_fatal(tmp_path: pathlib.Path) -> None:
+    shutil.copytree(DEMO, tmp_path / "demo")
+    broken = pathlib.Path(shutil.copytree(DEMO, tmp_path / "otra"))
+    (broken / "guide.yaml").unlink()
+    library = GuideLibrary(tmp_path)
+    assert [guide.slug for guide in library] == ["demo"]
+    assert library.broken == {"otra": "otra/guide.yaml: missing"}
+
+
+def test_null_radius_and_images_mean_the_defaults(demo: pathlib.Path) -> None:
+    edit(demo / "stops" / "mirador.md",
+         lambda text: text.replace("lon: 116.56150", "lon: 116.56150\nradius: null\nimages: null"))
+    mirador = load_guide(demo).stops["mirador"]
+    assert mirador.radius == DEFAULT_RADIUS
+    assert mirador.pictures == ()
+
+
+def test_a_phone_photo_turned_by_exif_is_measured_as_seen(demo: pathlib.Path) -> None:
+    from PIL import Image
+
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    Image.new("RGB", (400, 300)).save(demo / "media" / "girada.jpg", exif=exif)
+    edit(demo / "stops" / "mirador.md",
+         lambda text: text.replace("lon: 116.56150", "lon: 116.56150\nimages: [girada.jpg]"))
+    picture = load_guide(demo).stops["mirador"].cover
+    assert (picture.width, picture.height) == (300, 400)

@@ -1,8 +1,11 @@
 # Writing a guide
 
-A guide is a directory under `content/guides/`. Its name is the guide's slug
-and its URL: `content/guides/muralla/` is served at `/g/muralla/`. Slugs are
-lower case letters, digits and hyphens.
+A guide is a directory. Its name is the guide's slug and its URL: a guide in
+`muralla/` is served at `/g/muralla/`. Slugs are lower case letters, digits and
+hyphens. Production receives guides through the publishing API
+([API.md](API.md)), which carries exactly this format;
+`scripts/publish_guide.py` sends a directory as it is. Locally, a directory
+under `content/guides/` is what `make dev` serves.
 
 ```
 content/guides/muralla/
@@ -15,9 +18,10 @@ content/guides/muralla/
     puerta.mp3
 ```
 
-Everything is checked when the app starts, and the gate starts it: a guide that
-breaks a rule below fails the build with the file and the reason, so it never
-reaches a visitor.
+Everything is checked before a guide is served: by the API before it swaps a
+guide in, by the publishing script before it sends anything, and at startup for
+whatever is on disk. A guide that breaks a rule below is refused with the file
+and the reason, so it never reaches a visitor.
 
 ## guide.yaml
 
