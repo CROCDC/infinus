@@ -111,7 +111,10 @@ Use `GET .../media` to compare SHA-256s and skip uploads the server has.
 
 ## Errors
 
-Always JSON: `{"error": "..."}`, plus `received` on a `409`.
+Always JSON: `{"error": "..."}`, plus `received` on a `409`. An answer that is
+not JSON came from Cloudflare or nginx in front, not from the app. Cloudflare
+answers `403` with `error code: 1010` to a client that sends a library's
+default User-Agent (Python's urllib does): send one of your own.
 
 | Status | Means                                                        |
 |--------|--------------------------------------------------------------|
