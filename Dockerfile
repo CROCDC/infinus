@@ -56,4 +56,6 @@ ENV PYTHONUNBUFFERED=1
 
 EXPOSE 7004
 
-CMD ["gunicorn", "--bind", "0.0.0.0:7004", "--workers", "2", "run:app"]
+# A publish loads the whole guide, media hashes included, before it answers:
+# on the Pi that can outlast gunicorn's default 30 seconds for a large guide.
+CMD ["gunicorn", "--bind", "0.0.0.0:7004", "--workers", "2", "--timeout", "120", "run:app"]

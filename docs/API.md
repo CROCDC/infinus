@@ -29,7 +29,7 @@ retire a key, remove its hash. A missing or unknown key is `401`.
 
 | Method | Path                                    | Does                                    |
 |--------|-----------------------------------------|-----------------------------------------|
-| GET    | `/api/v1/guides`                        | Lists the published guides              |
+| GET    | `/api/v1/guides`                        | Lists the guides; `broken` names any on disk that do not load |
 | GET    | `/api/v1/guides/<guide>`                | The guide as a document (below)         |
 | PUT    | `/api/v1/guides/<guide>`                | Publishes or replaces the whole guide   |
 | DELETE | `/api/v1/guides/<guide>`                | Unpublishes it, media included          |

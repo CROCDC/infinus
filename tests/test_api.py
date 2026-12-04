@@ -90,7 +90,7 @@ def test_key_hashes_are_read_leniently() -> None:
 
 
 def test_publish_then_read_back_then_republish(api: Any, root: pathlib.Path) -> None:
-    assert api.get("/api/v1/guides", headers=AUTH).get_json() == {"guides": []}
+    assert api.get("/api/v1/guides", headers=AUTH).get_json() == {"guides": [], "broken": {}}
 
     response = published(api)
     assert response.status_code == 201
@@ -311,3 +311,48 @@ def test_a_request_too_large_is_refused_in_json(api: Any) -> None:
     response = api.put("/api/v1/guides/muralla/media/a.mp3", data=b"x" * 100, headers=AUTH)
     assert response.status_code == 413
     assert response.get_json()["error"]
+
+
+def test_media_is_copied_where_it_cannot_be_linked(api: Any, monkeypatch: Any) -> None:
+    import os
+
+    def refuse(*_: Any) -> None:
+        raise OSError("cross-device link")
+
+    monkeypatch.setattr(os, "link", refuse)
+    assert published(api).status_code == 201
+    assert api.get("/g/muralla/media/entrada.mp3").data == (MEDIA / "entrada.mp3").read_bytes()
+
+
+def test_nulls_from_an_agent_mean_the_defaults(api: Any) -> None:
+    doc = guide_document()
+    doc["stops"][1].update(radius=None, images=None, audio=None)
+    for name in ("entrada.mp3", "entrada-1.webp", "entrada-2.webp"):
+        upload(api, name)
+    assert api.put("/api/v1/guides/muralla", json=doc, headers=AUTH).status_code == 201
+    torre = api.get("/api/v1/guides/muralla", headers=AUTH).get_json()["stops"][1]
+    assert (torre["radius"], torre["images"], torre["audio"]) == (35.0, [], None)
+
+
+def test_text_from_an_agent_cannot_inject_markup(api: Any) -> None:
+    hostile = '</script><script>alert(1)</script><img src=x onerror=alert(2)>'
+    doc = guide_document()
+    doc["title"] = hostile
+    doc["stops"][1].update(title=hostile, text=hostile)
+    for name in ("entrada.mp3", "entrada-1.webp", "entrada-2.webp"):
+        upload(api, name)
+    assert api.put("/api/v1/guides/muralla", json=doc, headers=AUTH).status_code == 201
+    for path in ("/", "/g/muralla/", "/g/muralla/principal/torre"):
+        html = api.get(path).get_data(as_text=True)
+        assert "<script>alert" not in html and "<img src=x" not in html, path
+        assert html.count("</script>") == html.count("<script")
+
+
+def test_a_guide_name_in_chinese_and_a_long_word_publish(api: Any) -> None:
+    doc = guide_document()
+    doc["title"] = "长城 · Mutianyu"
+    doc["stops"][1]["title"] = "Torre" + "x" * 80
+    for name in ("entrada.mp3", "entrada-1.webp", "entrada-2.webp"):
+        upload(api, name)
+    assert api.put("/api/v1/guides/muralla", json=doc, headers=AUTH).status_code == 201
+    assert "长城 · Mutianyu" in api.get("/g/muralla/").get_data(as_text=True)

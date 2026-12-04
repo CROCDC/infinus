@@ -72,7 +72,10 @@ def _summary(guide: Any) -> dict[str, Any]:
 
 @api.get("/guides")
 def list_guides() -> Response:
-    return jsonify(guides=[_summary(guide) for guide in library()])
+    # Guides on disk that do not load are not served; naming them here is how
+    # whoever publishes finds out.
+    shelf = library()
+    return jsonify(guides=[_summary(guide) for guide in shelf], broken=shelf.broken)
 
 
 @api.get("/guides/<slug>")

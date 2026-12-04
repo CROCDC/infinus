@@ -69,6 +69,17 @@ def _locked(root: Path) -> Iterator[None]:
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
+def _place(source: Path, target: Path) -> None:
+    # A link, not a copy: a guide's audio can run to hundreds of megabytes on
+    # the Pi's SD card, and copying it on every publish outlasted a gunicorn
+    # worker's timeout halfway through a swap. Staging and guides share the
+    # volume, so the link is the norm and the copy only a fallback.
+    try:
+        os.link(source, target)
+    except OSError:
+        shutil.copy2(source, target)
+
+
 def check_slug(value: str, what: str) -> str:
     if not SLUG.match(value):
         raise ContentError(f"{what} '{value}' is not a slug (a-z, 0-9, hyphens)")
@@ -259,7 +270,7 @@ def publish(root: Path, slug: str, doc: Any) -> tuple[Guide, bool]:
                 if not source.is_file():
                     raise ContentError(f"media '{name}' is neither uploaded nor live: "
                                        f"PUT it to /api/v1/guides/{slug}/media/{name} first")
-                shutil.copy2(source, build / "media" / name)
+                _place(source, build / "media" / name)
             load_guide(build)
 
             created = not live.exists()

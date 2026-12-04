@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from typing import Any
 
@@ -38,14 +39,57 @@ def test_page_responsive(live_server: str, browser_instance: Browser, page_name:
         context.close()
 
 
-@pytest.fixture()
-def phone(browser_instance: Browser) -> Iterator[Any]:
+#: A geolocation the test moves by hand. Playwright's own emulation never
+#: reaches watchPosition in the Firefox the gate runs (Chromium's does), so the
+#: page is handed this one instead: what is under test is the page's sums and
+#: what it shows, not the browser's location provider. The position is kept in
+#: sessionStorage so it survives a navigation, as a real one would.
+_FAKE_GPS = """
+(() => {
+  const key = "__fake_gps";
+  const watchers = new Map();
+  let next = 1;
+  const here = () => JSON.parse(sessionStorage.getItem(key) || "%s");
+  const fix = () => ({ coords: { ...here(), accuracy: 5 }, timestamp: Date.now() });
+  const geolocation = {
+    getCurrentPosition(ok) { setTimeout(() => ok(fix()), 0); },
+    watchPosition(ok) {
+      const id = next++;
+      watchers.set(id, ok);
+      setTimeout(() => watchers.has(id) && ok(fix()), 0);
+      return id;
+    },
+    clearWatch(id) { watchers.delete(id); }
+  };
+  Object.defineProperty(navigator, "geolocation", { value: geolocation, configurable: true });
+  window.__moveTo = (where) => {
+    sessionStorage.setItem(key, JSON.stringify(where));
+    watchers.forEach((ok) => ok(fix()));
+  };
+})();
+"""
+
+
+class Phone:
     """A phone that has already allowed this site to read its position."""
-    context = browser_instance.new_context(
-        viewport={"width": 390, "height": 844}, geolocation=ENTRADA,
-        permissions=["geolocation"])
+
+    def __init__(self, context: Any, where: dict[str, float]) -> None:
+        self.context = context
+        context.add_init_script(_FAKE_GPS % json.dumps(where).replace('"', '\\"'))
+
+    def new_page(self) -> Page:
+        return self.context.new_page()
+
+    def set_geolocation(self, where: dict[str, float]) -> None:
+        for page in self.context.pages:
+            page.evaluate("where => window.__moveTo(where)", where)
+
+
+@pytest.fixture()
+def phone(browser_instance: Browser) -> Iterator[Phone]:
+    context = browser_instance.new_context(viewport={"width": 390, "height": 844})
     try:
-        yield context
+        yield Phone(context, ENTRADA)
     finally:
         context.close()
 
