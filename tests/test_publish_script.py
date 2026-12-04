@@ -72,3 +72,30 @@ def test_a_wrong_key_or_a_broken_guide_stops_before_publishing(
     (folder / "guide.yaml").unlink()
     with pytest.raises(SystemExit, match="not published: demo/guide.yaml: missing"):
         publish_guide.publish_directory(folder, url, KEY)
+
+
+def test_a_proxy_in_front_is_reported_in_its_own_words(tmp_path: pathlib.Path) -> None:
+    # What Cloudflare does to urllib's default User-Agent: 403, plain text.
+    seen: list[str] = []
+
+    def proxy(environ: dict[str, Any], start_response: Any) -> list[bytes]:
+        seen.append(environ.get("HTTP_USER_AGENT", ""))
+        if environ.get("HTTP_USER_AGENT", "").startswith("Python-urllib"):
+            start_response("403 Forbidden", [("Content-Type", "text/plain")])
+            return [b"error code: 1010\n"]
+        start_response("502 Bad Gateway", [("Content-Type", "text/html")])
+        return [b""]
+
+    httpd = make_server("127.0.0.1", 0, proxy, threaded=True)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{httpd.server_port}"
+        with pytest.raises(SystemExit, match="502 Bad Gateway"):
+            publish_guide.publish_directory(FIXTURE_GUIDES / "demo", url, KEY)
+        assert seen == [publish_guide.USER_AGENT]
+        with pytest.raises(SystemExit, match="403 error code: 1010"):
+            publish_guide.call("GET", url, KEY, headers={"User-Agent": "Python-urllib/3.12"})
+    finally:
+        httpd.shutdown()
+        thread.join(timeout=2)

@@ -30,17 +30,29 @@ from app.publish import document  # noqa: E402
 #: Under nginx's default 1 MB request limit, with room for headers.
 PART_BYTES = 512 * 1024
 
+#: Cloudflare, in front of the site, refuses urllib's own User-Agent outright
+#: (error 1010) before the request ever reaches the app.
+USER_AGENT = "infinus-publish/1.0"
+
 
 def call(method: str, url: str, key: str, body: bytes | None = None,
          headers: dict[str, str] | None = None) -> Any:
     request = urllib.request.Request(url, data=body, method=method, headers={
-        "Authorization": f"Bearer {key}", **(headers or {})})
+        "Authorization": f"Bearer {key}", "User-Agent": USER_AGENT, **(headers or {})})
     try:
         with urllib.request.urlopen(request, timeout=120) as response:
             return json.loads(response.read() or b"null")
     except urllib.error.HTTPError as error:
-        detail = json.loads(error.read() or b"{}").get("error", error.reason)
-        raise SystemExit(f"{method} {url}: {error.code} {detail}") from None
+        raise SystemExit(f"{method} {url}: {error.code} {_reason(error)}") from None
+
+
+def _reason(error: urllib.error.HTTPError) -> str:
+    # The app always answers JSON; a proxy in front of it answers HTML or text.
+    body = error.read()
+    try:
+        return str(json.loads(body)["error"])
+    except (ValueError, KeyError, TypeError):
+        return body.decode("utf-8", "replace").strip()[:200] or str(error.reason)
 
 
 def send_file(base: str, key: str, slug: str, path: Path, part: int) -> None:
