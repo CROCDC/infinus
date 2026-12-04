@@ -12,6 +12,7 @@ from flask import Flask, Response
 from flask_compress import Compress
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+from app.api import register_api
 from app.content import GuideLibrary
 from app.routes import register_routes
 
@@ -60,6 +61,9 @@ def create_app() -> Flask:
     app.config["SITE_URL"] = os.getenv("SITE_URL", "https://infinus.nexttech.com.ar").rstrip("/")
     app.config["GUIDES_DIR"] = Path(os.getenv("GUIDES_DIR") or DEFAULT_GUIDES_DIR)
     app.config["SEND_FILE_MAX_AGE_DEFAULT"] = STATIC_CACHE_MAX_AGE
+    # SHA-256 of each key the publishing API accepts; none means no one can
+    # publish, which is what a fresh checkout and the tests start from.
+    app.config["API_KEY_HASHES"] = os.getenv("API_KEY_HASHES", "")
     # Loaded once: a guide that does not validate stops the app from starting,
     # which the gate turns into a failed build instead of a broken page.
     app.extensions["guides"] = GuideLibrary(app.config["GUIDES_DIR"])
@@ -95,4 +99,5 @@ def create_app() -> Flask:
 
     compress.init_app(app)
     register_routes(app)
+    register_api(app)
     return app

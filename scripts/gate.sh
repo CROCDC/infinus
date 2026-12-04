@@ -6,4 +6,4 @@ set -eu
 
 python3 -m coverage run -m pytest -v --tb=short "$@" tests/
 python3 -m coverage report
-python3 -m pycodestyle app run.py tests --max-line-length=100
+python3 -m pycodestyle app run.py tests scripts --max-line-length=100

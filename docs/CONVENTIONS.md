@@ -12,11 +12,14 @@ app/
   content.py        # the guide format: model, loader, validation (docs/CONTENT.md)
   maps.py           # a guide's stops projected onto a plain SVG plan
   routes.py         # register_routes(app): pages, media, health
+  api.py            # the publishing API: key check, endpoints (docs/API.md)
+  publish.py        # API documents to guide directories, staged media, swaps
   templates/        # Jinja2: base, index, guide, stop, 404 and partials
   static/css|js|img # one stylesheet, one script, the favicon
   static/fonts      # self-hosted Cormorant Garamond and Jost (OFL), so every
                     # renderer draws the same type
-content/guides/     # the real guides, one directory each
+content/guides/     # guides served by a local `make dev`; production serves
+                    # the infinus-guides volume, written by the API
 tests/
   fixtures/guides/demo/   # the dummy guide every test runs against
   test_content.py         # the format: what loads, every way a guide is refused
@@ -26,12 +29,17 @@ tests/
   visual.py               # baseline comparison, copied from Kailua
   screenshots/linux/      # baseline rendered in the app image (see below)
 scripts/gate.sh           # what the Gate workflow and Jenkins both run
+scripts/publish_guide.py  # sends a guide directory through the API
 ```
 
 ## Guides
 
-- Content, not code: a new place is a directory under `content/guides/`. The
-  format is in `docs/CONTENT.md`.
+- Content, not code: a new place is a directory in the format of
+  `docs/CONTENT.md`, published through the API (`docs/API.md`). Production
+  keeps guides on the `infinus-guides` volume, outside git and the image.
+- The API never writes into a live guide: it builds the new one beside it,
+  loads it with the same loader, and swaps directories. Every publish rewrites
+  `.published`, and each gunicorn worker reloads when it changes.
 - Guide → routes → stops. A stop can be on several routes (hop-on hop-off) and
   has text, audio or both, and any number of pictures.
 - `GuideLibrary` is the only thing the pages ask for guides. It reads the disk
@@ -65,6 +73,7 @@ scripts/gate.sh           # what the Gate workflow and Jenkins both run
 |--------------|-------------------------------------------------------------|
 | `SITE_URL`   | Absolute base for link previews and canonical URLs           |
 | `GUIDES_DIR` | Where the guides are; defaults to `content/guides/`          |
+| `API_KEY_HASHES` | SHA-256 of each publishing key, comma separated          |
 | `SECRET_KEY` | Flask secret                                                |
 
 ## Writing
@@ -88,6 +97,8 @@ scripts/gate.sh           # what the Gate workflow and Jenkins both run
    shipped and the site still runs the previous image.
 4. Never deploy by hand on the Pi. If the pipeline is broken, fix the
    pipeline. It holds no secrets: the repository is public and Jenkins pulls.
+   The publishing keys are not secrets of the pipeline either: only their
+   hashes are deployed.
 
 ## Visual baselines
 

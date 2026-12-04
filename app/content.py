@@ -142,19 +142,34 @@ def distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2 * 6371000 * math.asin(math.sqrt(a))
 
 
+#: Rewritten by every publish. Each gunicorn worker holds its own library, so
+#: this file is how a publish answered by one worker reaches the other.
+STAMP = ".published"
+
+
+def stamp(root: Path) -> str:
+    """The guides directory's last publish, or "" before the first."""
+    try:
+        return (root / STAMP).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+
+
 class GuideLibrary:
     """Every guide under a directory, loaded and checked once.
 
     The pages only ask it for guides by slug, so a database or an editor can
-    take its place later without a template noticing.
+    take its place later without a template noticing. Directories whose name
+    starts with a dot are the publishing API's workspace, never guides.
     """
 
     def __init__(self, root: Path) -> None:
         self.root = root
+        self.stamp = stamp(root)
         self._guides: dict[str, Guide] = {}
         if root.is_dir():
             for path in sorted(root.iterdir()):
-                if path.is_dir():
+                if path.is_dir() and not path.name.startswith("."):
                     guide = load_guide(path)
                     self._guides[guide.slug] = guide
 

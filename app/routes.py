@@ -4,15 +4,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from flask import (Flask, Response, abort, current_app, jsonify, render_template,
+from flask import (Flask, Response, abort, current_app, jsonify, render_template, request,
                    send_from_directory, url_for)
 
-from app.content import Guide, GuideLibrary, Media, Route, Stop, distance_m
+from app.content import Guide, GuideLibrary, Media, Route, Stop, distance_m, stamp
 from app.maps import plan
 
 
 def library() -> GuideLibrary:
-    return current_app.extensions["guides"]
+    """The guides as last published, whichever worker published them."""
+    current: GuideLibrary = current_app.extensions["guides"]
+    if stamp(current.root) != current.stamp:
+        current = current_app.extensions["guides"] = GuideLibrary(current.root)
+    return current
 
 
 def find_guide(slug: str) -> Guide:
@@ -129,5 +133,7 @@ def register_routes(app: Flask) -> None:
                                    mimetype="image/svg+xml")
 
     @app.errorhandler(404)
-    def not_found(_: Exception) -> tuple[str, int]:
+    def not_found(_: Exception) -> tuple[str | Response, int]:
+        if request.path.startswith("/api/"):
+            return jsonify(error="no such API endpoint: see docs/API.md"), 404
         return render_template("404.html"), 404
